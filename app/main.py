@@ -13,7 +13,7 @@ Run locally:  uvicorn app.main:app --port 8010
 Import jobs:  python -m app.main --import DIR   (DIR of <id>.json job files)
 Mark jobs:    python -m app.main --mark skipped id1,id2
 """
-import json, os, sqlite3, sys, threading, time
+import ctypes, gc, json, os, sqlite3, sys, threading, time
 from contextlib import asynccontextmanager
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
@@ -177,6 +177,15 @@ def last_run():
     return json.loads(row["body"]) if row else None
 
 
+def _release_memory():
+    """Force GC and ask glibc to return freed scan arenas to the OS on small VMs."""
+    gc.collect()
+    try:
+        ctypes.CDLL("libc.so.6").malloc_trim(0)
+    except Exception:
+        pass
+
+
 def run_collect():
     if not run_lock.acquire(blocking=False):
         return False
@@ -203,6 +212,7 @@ def run_collect():
     finally:
         state["running"] = False
         run_lock.release()
+        _release_memory()
     return True
 
 

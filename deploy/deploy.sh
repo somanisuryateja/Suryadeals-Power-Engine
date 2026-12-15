@@ -52,6 +52,9 @@ ExecStart=$APP_DIR/venv/bin/uvicorn app.main:app --host 127.0.0.1 --port $PORT
 Restart=always
 RestartSec=3
 Environment=PYTHONUNBUFFERED=1
+Environment=MALLOC_ARENA_MAX=2
+MemoryHigh=400M
+MemoryMax=550M
 
 [Install]
 WantedBy=multi-user.target

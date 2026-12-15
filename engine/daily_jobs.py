@@ -167,13 +167,21 @@ def check_text(job, max_years=MAX_YEARS, pay_floor=PAY_FLOOR_LAKH):
 # --- source 1: company job boards (dates come from the ATS itself) ---------
 def from_boards(days, now):
     tasks = [(ats, s) for ats, slugs in js.COMPANIES.items() for s in slugs]
-    jobs, errors = [], []
-    with ThreadPoolExecutor(16) as pool:
-        for found, err in pool.map(lambda t: js.scan(*t), tasks):
-            jobs += found
-            errors += [err] if err else []
-    fresh = [j for j in jobs if j["posted"] and (now - j["posted"]).total_seconds() <= days * 86400 and js.keep(j)]
-    with ThreadPoolExecutor(16) as pool:
+    max_age = days * 86400
+
+    def scan_fresh(task):
+        found, err = js.scan(*task)
+        # Filter per board before aggregating so old/unrelated JDs don't pile up in RAM.
+        kept = [j for j in found if j["posted"] and (now - j["posted"]).total_seconds() <= max_age and js.keep(j)]
+        return kept, err
+
+    fresh, errors = [], []
+    with ThreadPoolExecutor(6) as pool:
+        for kept, err in pool.map(scan_fresh, tasks):
+            fresh += kept
+            if err:
+                errors.append(err)
+    with ThreadPoolExecutor(6) as pool:
         fresh = list(pool.map(js.add_desc, fresh))
     for j in fresh:
         j["source"] = j.pop("ats")
